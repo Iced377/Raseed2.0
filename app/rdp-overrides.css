@@ -1,0 +1,43 @@
+@layer utilities {
+    .rdp-vhidden {
+        @apply hidden;
+    }
+
+    .rdp-caption_dropdowns {
+        display: flex;
+        gap: 0.5rem;
+        align-items: center;
+        justify-content: center;
+    }
+
+    .rdp-dropdown_year,
+    .rdp-dropdown_month {
+        position: relative;
+        display: inline-flex;
+        align-items: center;
+    }
+
+    .rdp-dropdown {
+        -webkit-appearance: none;
+        -moz-appearance: none;
+        appearance: none;
+        background-color: transparent;
+        border: none;
+        padding: 0.25rem 0.5rem;
+        font-size: 0.875rem;
+        font-weight: 500;
+        line-height: 1.25rem;
+        color: inherit;
+        cursor: pointer;
+        border-radius: var(--radius);
+    }
+
+    .rdp-dropdown:hover {
+        background-color: var(--accent);
+        color: var(--accent-foreground);
+    }
+
+    .rdp-caption_label {
+        display: none;
+    }
+}
