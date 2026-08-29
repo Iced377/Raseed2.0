@@ -40,7 +40,7 @@ export function IncomeStreams({ onNext, onBack }: { onNext: () => void, onBack: 
             if (user) {
                 const { data } = await supabase.from('income_streams').select('*').eq('user_id', user.id);
                 if (data && data.length > 0) {
-                    setIncomes(data.map(d => ({
+                    setIncomes(data.map((d: any) => ({
                         ...d,
                         amount: d.amount.toString(),
                         q1_start_month: safeMonth(d.q1_start_month) // FIX: Safe Load check

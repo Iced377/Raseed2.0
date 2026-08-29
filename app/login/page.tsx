@@ -2,22 +2,38 @@
 
 import { Button } from "@/components/ui/button";
 import { createClient } from "@/lib/supabase/client";
-import { Chrome } from "lucide-react";
+import { Chrome, Play } from "lucide-react";
 import { motion } from "framer-motion";
+import { useRouter } from "next/navigation";
+import { enableDemoMode } from "@/lib/demo-data";
 
 export default function LoginPage() {
+    const router = useRouter();
+
     const handleLogin = async () => {
         try {
             const supabase = createClient();
             await supabase.auth.signInWithOAuth({
                 provider: "google",
                 options: {
-                    redirectTo: `${location.origin}/auth/callback`,
+                    redirectTo: `${location.origin}/`,
                 },
             });
         } catch (e) {
-            alert("Supabase credentials missing! Please check the instructions on the screen.");
+            alert("Google Sign-In failed or credentials missing! Please check your configuration.");
         }
+    };
+
+    const handleDemoMode = async () => {
+        // Sign out of any existing auth session to ensure demo mode works
+        try {
+            const supabase = createClient();
+            await supabase.auth.signOut();
+        } catch (e) {
+            // Ignore errors - may not be configured or user not logged in
+        }
+        enableDemoMode();
+        router.push('/');
     };
 
     const isConfigured = process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
@@ -43,6 +59,17 @@ export default function LoginPage() {
                     <div className="pt-4 border-t border-zinc-800">
                         <p className="text-xs text-zinc-500">I can help you with this if you provide the keys.</p>
                     </div>
+
+                    {/* Demo button even without Supabase */}
+                    <Button
+                        onClick={handleDemoMode}
+                        variant="outline"
+                        size="lg"
+                        className="w-full border-emerald-600 text-emerald-400 hover:bg-emerald-950 hover:text-emerald-300"
+                    >
+                        <Play className="mr-2 h-4 w-4" />
+                        Try Demo Account
+                    </Button>
                 </div>
             </div>
         )
@@ -81,6 +108,29 @@ export default function LoginPage() {
                     <Chrome className="mr-2 h-5 w-5" />
                     Sign in with Google
                 </Button>
+
+                <div className="relative">
+                    <div className="absolute inset-0 flex items-center">
+                        <span className="w-full border-t border-zinc-800" />
+                    </div>
+                    <div className="relative flex justify-center text-xs uppercase">
+                        <span className="bg-black px-2 text-zinc-500">or</span>
+                    </div>
+                </div>
+
+                <Button
+                    onClick={handleDemoMode}
+                    variant="outline"
+                    size="lg"
+                    className="w-full border-emerald-600 text-emerald-400 hover:bg-emerald-950 hover:text-emerald-300 transition-colors"
+                >
+                    <Play className="mr-2 h-4 w-4" />
+                    Try Demo Account
+                </Button>
+
+                <p className="text-xs text-zinc-600">
+                    Demo uses synthetic data. No sign-up required.
+                </p>
             </motion.div>
         </div>
     );

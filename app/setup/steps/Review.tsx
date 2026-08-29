@@ -76,12 +76,22 @@ export function Review({ onNext, onBack }: { onNext: () => void, onBack: () => v
 
             const assetBreakdown = assets?.map(a => {
                 const val = Number(a.monitor_value) || 0;
-                const yieldPct = Number(a.yield) || 0;
-                const annualYield = (val * yieldPct) / 100;
+                const rawYield = Number(a.yield) || 0;
+                const isFixed = a.is_fixed_yield;
+
+                let annualYield = 0;
+                if (isFixed) {
+                    // If Fixed: 'yield' is the Dollar Amount
+                    annualYield = rawYield;
+                } else {
+                    // If Variable: 'yield' is the Percentage
+                    annualYield = (val * rawYield) / 100;
+                }
+
                 const monthlyYield = annualYield / 12;
                 totalAssets += val;
                 passiveIncome += monthlyYield;
-                return { name: a.name, val, yieldPct, monthlyYield };
+                return { name: a.name, val, yield: rawYield, isFixed, monthlyYield };
             });
 
             // Fetch Liabilities

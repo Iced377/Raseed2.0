@@ -10,10 +10,16 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { motion, AnimatePresence } from "framer-motion";
 
-export function NetWorthBreakdown() {
-    const [loading, setLoading] = useState(true);
-    const [assets, setAssets] = useState<any[]>([]);
-    const [liabilities, setLiabilities] = useState<any[]>([]);
+export function NetWorthBreakdown({
+    initialAssets = [],
+    initialLiabilities = []
+}: {
+    initialAssets?: any[],
+    initialLiabilities?: any[]
+}) {
+    const [loading, setLoading] = useState(initialAssets.length === 0 && initialLiabilities.length === 0);
+    const [assets, setAssets] = useState<any[]>(initialAssets);
+    const [liabilities, setLiabilities] = useState<any[]>(initialLiabilities);
     const [history, setHistory] = useState<any[]>([]);
     const [view, setView] = useState<'waterfall' | 'trend'>('waterfall');
 
@@ -24,29 +30,47 @@ export function NetWorthBreakdown() {
     const supabase = createClient();
 
     const loadData = async () => {
-        setLoading(true);
-        const { data: { user } } = await supabase.auth.getUser();
-        if (!user) return;
+        try {
+            const { data: { user } } = await supabase.auth.getUser();
+            if (!user) {
+                setLoading(false);
+                return;
+            }
 
-        const { data: aData } = await supabase.from('assets').select('*').eq('user_id', user.id);
-        const { data: lData } = await supabase.from('liabilities').select('*').eq('user_id', user.id);
-        const { data: hData } = await supabase.from('wealth_history').select('*').eq('user_id', user.id).order('date', { ascending: true });
+            const { data: aData } = await supabase.from('assets').select('*').eq('user_id', user.id);
+            const { data: lData } = await supabase.from('liabilities').select('*').eq('user_id', user.id);
+            const { data: hData } = await supabase.from('wealth_history').select('*').eq('user_id', user.id).order('date', { ascending: true });
 
-        // Trigger snapshot if none exists for today (simple logic)
-        // ideally this should be server-side, but client-side trigger is fine for MVP
-        if (!hData || hData.length === 0 || hData[hData.length - 1].date !== new Date().toISOString().split('T')[0]) {
-            await supabase.rpc('capture_wealth_snapshot');
+            // Trigger snapshot if none exists for today
+            if (!hData || hData.length === 0 || hData[hData.length - 1].date !== new Date().toISOString().split('T')[0]) {
+                await supabase.rpc('capture_wealth_snapshot');
+            }
+
+            setAssets(aData || []);
+            setLiabilities(lData || []);
+            setHistory(hData || []);
+        } catch (e) {
+            console.error("Error loading net worth data:", e);
+        } finally {
+            setLoading(false);
         }
-
-        setAssets(aData || []);
-        setLiabilities(lData || []);
-        setHistory(hData || []);
-        setLoading(false);
     };
 
     useEffect(() => {
-        loadData();
-    }, []);
+        if (initialAssets.length > 0 || initialLiabilities.length > 0) {
+            setAssets(initialAssets);
+            setLiabilities(initialLiabilities);
+            setLoading(false);
+        } else {
+            loadData();
+        }
+
+        // Listen for wealth updates from other components
+        const handleWealthUpdate = () => loadData();
+        window.addEventListener('wealth-updated', handleWealthUpdate);
+
+        return () => window.removeEventListener('wealth-updated', handleWealthUpdate);
+    }, [initialAssets, initialLiabilities]);
 
     const totals = useMemo(() => {
         const totalAssets = assets.reduce((acc, curr) => acc + (Number(curr.monitor_value) || 0), 0);
@@ -101,70 +125,9 @@ export function NetWorthBreakdown() {
 
     }, [assets, liabilities, totals]);
 
-    const handleUpdate = async (type: 'asset' | 'liability', id: string) => {
-        const table = type === 'asset' ? 'assets' : 'liabilities';
-        const field = type === 'asset' ? 'monitor_value' : 'balance';
-        const val = parseFloat(editValue);
-
-        if (isNaN(val)) return;
-
-        const { error } = await supabase.from(table).update({ [field]: val }).eq('id', id);
-
-        if (!error) {
-            setEditingId(null);
-            loadData(); // Refresh and snapshot
-        }
-    };
-
     const currency = (val: number) => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 }).format(val);
 
     if (loading) return <div className="h-96 flex items-center justify-center text-zinc-500"><Loader2 className="animate-spin mr-2" /> Loading Financials...</div>;
-
-    const ListItem = ({ item, type }: { item: any, type: 'asset' | 'liability' }) => {
-        const value = type === 'asset' ? item.monitor_value : item.balance;
-        const isEditing = editingId === item.id;
-
-        return (
-            <div className="flex items-center justify-between p-3 hover:bg-zinc-800/50 rounded-lg group transition-colors cursor-pointer" onClick={() => !isEditing && setView('trend')}>
-                {/* Clicking item could switch to item-specific trend in future, for now just global trend */}
-                <div className="flex items-center gap-3">
-                    <div className={`w-1 h-8 rounded-full ${type === 'asset' ? 'bg-emerald-500' : 'bg-red-500'}`} />
-                    <div>
-                        <div className="font-medium text-zinc-200">{item.name}</div>
-                        <div className="text-xs text-zinc-500 capitalize">{item.type.replace('_', ' ')}</div>
-                    </div>
-                </div>
-
-                <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
-                    {isEditing ? (
-                        <div className="flex items-center gap-1">
-                            <Input
-                                autoFocus
-                                className="w-24 h-8 bg-black border-zinc-700 text-right"
-                                value={editValue}
-                                onChange={(e) => setEditValue(e.target.value)}
-                                onKeyDown={(e) => e.key === 'Enter' && handleUpdate(type, item.id)}
-                            />
-                            <Button size="icon" variant="ghost" className="h-8 w-8 text-green-400" onClick={() => handleUpdate(type, item.id)}><Check className="h-4 w-4" /></Button>
-                            <Button size="icon" variant="ghost" className="h-8 w-8 text-zinc-500" onClick={() => setEditingId(null)}><X className="h-4 w-4" /></Button>
-                        </div>
-                    ) : (
-                        <div
-                            className="font-mono font-bold text-zinc-300 hover:text-white hover:bg-zinc-800 px-2 py-1 rounded cursor-text flex items-center gap-2"
-                            onClick={(e) => {
-                                e.stopPropagation();
-                                setEditingId(item.id);
-                                setEditValue(value.toString());
-                            }}
-                        >
-                            {currency(value)}
-                            <Edit2 className="h-3 w-3 opacity-0 group-hover:opacity-50" />
-                        </div>
-                    )}
-                </div>
-            </div>
-        );
-    }
 
     const CustomTooltip = ({ active, payload, label }: any) => {
         if (!active || !payload || !payload.length) return null;
@@ -209,95 +172,83 @@ export function NetWorthBreakdown() {
     };
 
     return (
-        <Card className="border-none bg-zinc-900/50 backdrop-blur-xl md:col-span-2">
-            <CardHeader className="flex flex-row items-center justify-between pb-2">
-                <CardTitle className="text-zinc-400 font-medium text-sm">Net Worth Breakdown</CardTitle>
-                <Tabs value={view} onValueChange={(v: any) => setView(v)} className="w-[200px]">
-                    <TabsList className="grid w-full grid-cols-2 bg-zinc-950/50">
-                        <TabsTrigger value="waterfall">Current</TabsTrigger>
-                        <TabsTrigger value="trend">History</TabsTrigger>
-                    </TabsList>
-                </Tabs>
+        <Card className="border-none bg-zinc-900/50 backdrop-blur-xl h-full">
+            <CardHeader className="pb-1 pt-3">
+                <CardTitle className="text-zinc-400 font-medium text-sm truncate">Net Worth</CardTitle>
             </CardHeader>
-            <CardContent>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-                    {/* Left Side: Chart */}
-                    <div className="h-[300px]">
-                        {view === 'waterfall' ? (
-                            <ResponsiveContainer width="100%" height="100%">
-                                <BarChart data={waterfallData} margin={{ top: 20, right: 30, left: 0, bottom: 0 }}>
-                                    <XAxis dataKey="name" stroke="#52525b" fontSize={12} tickLine={false} axisLine={false} />
-                                    <YAxis hide />
-                                    <Tooltip content={<CustomTooltip />} cursor={{ fill: 'transparent' }} />
-
-                                    {/* Transparent Base Stacker */}
-                                    <Bar dataKey="base" stackId="a" fill="transparent" stroke="none" fillOpacity={0} />
-
-                                    {/* Asset Segments */}
-                                    {assetKeys.map((key, index) => (
-                                        <Bar key={key} dataKey={key} stackId="a" fill={getShade(index, 'asset')} radius={[0, 0, 0, 0]} />
-                                    ))}
-
-                                    {/* Liability Segments */}
-                                    {liabilityKeys.map((key, index) => (
-                                        <Bar key={key} dataKey={key} stackId="a" fill={getShade(index, 'liability')} radius={[0, 0, 0, 0]} />
-                                    ))}
-
-                                    {/* Net Worth Segment */}
-                                    <Bar dataKey="net_worth" stackId="a" fill="#3b82f6" radius={[4, 4, 4, 4]} />
-                                </BarChart>
-                            </ResponsiveContainer>
-                        ) : (
-                            <ResponsiveContainer width="100%" height="100%">
-                                <LineChart data={history.length > 0 ? history : [{ date: 'Today', net_worth: totals.netWorth }]}>
-                                    <XAxis dataKey="date" stroke="#52525b" fontSize={12} tickLine={false} axisLine={false} />
-                                    <YAxis stroke="#52525b" fontSize={12} tickLine={false} axisLine={false} tickFormatter={(v) => `$${v / 1000}k`} />
-                                    <Tooltip
-                                        contentStyle={{ backgroundColor: "#18181b", border: "1px solid #27272a" }}
-                                        itemStyle={{ color: "#e4e4e7" }}
-                                    />
-                                    <Line type="monotone" dataKey="net_worth" stroke="#3b82f6" strokeWidth={3} dot={{ fill: '#3b82f6' }} />
-                                </LineChart>
-                            </ResponsiveContainer>
-                        )}
-
-                        <div className="mt-4 text-center">
-                            <div className="text-3xl font-bold text-white">{currency(totals.netWorth)}</div>
-                            <div className="text-sm text-zinc-500 flex items-center justify-center gap-1">
-                                Total Net Worth
-                                <span className="text-emerald-500 bg-emerald-500/10 px-1 rounded text-xs ml-2">+0% (Today)</span>
-                            </div>
-                        </div>
-                    </div>
-
-                    {/* Right Side: Interactive Lists */}
-                    <div className="space-y-6 max-h-[350px] overflow-y-auto pr-2 custom-scrollbar">
-                        <div>
-                            <h4 className="text-sm font-medium text-zinc-400 mb-2 flex items-center justify-between">
-                                Assets
-                                <span className="bg-emerald-500/10 text-emerald-500 px-2 py-0.5 rounded text-xs">{currency(totals.assets)}</span>
-                            </h4>
-                            <div className="space-y-1">
-                                {assets.map(a => <ListItem key={a.id} item={a} type="asset" />)}
-                                {assets.length === 0 && <div className="text-zinc-600 text-xs text-center py-4">No assets tracked</div>}
-                            </div>
-                        </div>
-
-                        <div>
-                            <h4 className="text-sm font-medium text-zinc-400 mb-2 flex items-center justify-between">
-                                Liabilities
-                                <span className="bg-red-500/10 text-red-500 px-2 py-0.5 rounded text-xs">{currency(totals.liabilities)}</span>
-                            </h4>
-                            <div className="space-y-1">
-                                {liabilities.map(l => <ListItem key={l.id} item={l} type="liability" />)}
-                                {liabilities.length === 0 && <div className="text-zinc-600 text-xs text-center py-4">Debt free!</div>}
-                            </div>
-                        </div>
+            <CardContent className="flex flex-col h-full gap-3 pt-0 pb-2">
+                {/* Net Worth Number */}
+                <div className="text-center py-2">
+                    <div className="text-3xl font-bold text-white">{currency(totals.netWorth)}</div>
+                    <div className="flex justify-center gap-3 mt-2 text-xs">
+                        <span className="text-emerald-500 bg-emerald-500/10 px-2 py-0.5 rounded">
+                            Assets: {currency(totals.assets)}
+                        </span>
+                        <span className="text-red-500 bg-red-500/10 px-2 py-0.5 rounded">
+                            Liabilities: {currency(totals.liabilities)}
+                        </span>
                     </div>
                 </div>
+
+                {/* View Toggle */}
+                <div className="flex gap-2 justify-center">
+                    <button
+                        onClick={() => setView('waterfall')}
+                        className={`px-4 py-1.5 text-xs font-medium rounded-md transition-all ${view === 'waterfall' ? 'btn-primary' : 'btn-secondary'}`}
+                    >
+                        Breakdown
+                    </button>
+                    <button
+                        onClick={() => setView('trend')}
+                        className={`px-4 py-1.5 text-xs font-medium rounded-md transition-all ${view === 'trend' ? 'btn-primary' : 'btn-secondary'}`}
+                    >
+                        Trend
+                    </button>
+                </div>
+
+                {/* Chart */}
+                <div className="h-[200px] flex-1 min-h-0">
+                    {view === 'waterfall' ? (
+                        <ResponsiveContainer width="100%" height="100%">
+                            <BarChart data={waterfallData} margin={{ top: 20, right: 30, left: 0, bottom: 0 }}>
+                                <XAxis dataKey="name" stroke="#52525b" fontSize={12} tickLine={false} axisLine={false} />
+                                <YAxis hide />
+                                <Tooltip content={<CustomTooltip />} cursor={{ fill: 'transparent' }} />
+
+                                {/* Transparent Base Stacker */}
+                                <Bar dataKey="base" stackId="a" fill="transparent" stroke="none" fillOpacity={0} />
+
+                                {/* Asset Segments */}
+                                {assetKeys.map((key, index) => (
+                                    <Bar key={key} dataKey={key} stackId="a" fill={getShade(index, 'asset')} radius={[0, 0, 0, 0]} />
+                                ))}
+
+                                {/* Liability Segments */}
+                                {liabilityKeys.map((key, index) => (
+                                    <Bar key={key} dataKey={key} stackId="a" fill={getShade(index, 'liability')} radius={[0, 0, 0, 0]} />
+                                ))}
+
+                                {/* Net Worth Segment */}
+                                <Bar dataKey="net_worth" stackId="a" fill="#3b82f6" radius={[4, 4, 4, 4]} />
+                            </BarChart>
+                        </ResponsiveContainer>
+                    ) : (
+                        <ResponsiveContainer width="100%" height="100%">
+                            <LineChart data={history.length > 0 ? history : [{ date: 'Today', net_worth: totals.netWorth }]}>
+                                <XAxis dataKey="date" stroke="#52525b" fontSize={12} tickLine={false} axisLine={false} />
+                                <YAxis stroke="#52525b" fontSize={12} tickLine={false} axisLine={false} tickFormatter={(v) => `$${v / 1000}k`} domain={['auto', 'auto']} />
+                                <Tooltip
+                                    contentStyle={{ backgroundColor: "#18181b", border: "1px solid #27272a" }}
+                                    labelStyle={{ color: "#a1a1aa" }}
+                                    formatter={(v: number | undefined) => [currency(v ?? 0), 'Net Worth']}
+                                />
+                                <Line type="monotone" dataKey="net_worth" stroke="#3b82f6" strokeWidth={2} dot={false} />
+                            </LineChart>
+                        </ResponsiveContainer>
+                    )}
+                </div>
+
             </CardContent>
         </Card>
     );
 }
-
-// Add simple CSS for custom scrollbar if not exists in globals

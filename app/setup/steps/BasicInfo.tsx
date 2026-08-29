@@ -16,7 +16,6 @@ import { WizardControls } from "@/components/ui/wizard-controls";
 export function BasicInfo({ onNext }: { onNext: () => void }) {
     const [loading, setLoading] = useState(false);
     const [date, setDate] = useState<Date>();
-    const [monthlyExpenses, setMonthlyExpenses] = useState(""); // Add Expenses State
 
     // Load Data on Mount
     useEffect(() => {
@@ -27,7 +26,6 @@ export function BasicInfo({ onNext }: { onNext: () => void }) {
                 const { data } = await supabase.from('profiles').select('*').eq('id', user.id).single();
                 if (data) {
                     if (data.dob) setDate(new Date(data.dob));
-                    if (data.monthly_expenses) setMonthlyExpenses(data.monthly_expenses.toString());
                 }
             }
         };
@@ -49,8 +47,7 @@ export function BasicInfo({ onNext }: { onNext: () => void }) {
                 .from('profiles')
                 .upsert({
                     id: user.id,
-                    dob: format(date, "yyyy-MM-dd"),
-                    monthly_expenses: parseFloat(monthlyExpenses) || 0
+                    dob: format(date, "yyyy-MM-dd")
                 });
 
             if (!error) onNext();
@@ -96,22 +93,12 @@ export function BasicInfo({ onNext }: { onNext: () => void }) {
                     </Popover>
                 </div>
 
-                <div className="space-y-2">
-                    <Label>Monthly Living Expenses (Rent, Food, etc)</Label>
-                    <Input
-                        type="number"
-                        value={monthlyExpenses}
-                        onChange={(e) => setMonthlyExpenses(e.target.value)}
-                        placeholder="e.g. 5000"
-                        className="bg-zinc-950 border-zinc-800"
-                    />
-                </div>
             </div>
 
 
             <WizardControls
                 onNext={handleSave}
-                isStepComplete={!!date && !!monthlyExpenses}
+                isStepComplete={!!date}
                 loading={loading}
             />
         </div>

@@ -29,7 +29,7 @@ export function Liabilities({ onNext, onBack }: { onNext: () => void, onBack: ()
             if (user) {
                 const { data } = await supabase.from('liabilities').select('*').eq('user_id', user.id);
                 if (data && data.length > 0) {
-                    setLiabilities(data.map(d => ({
+                    setLiabilities(data.map((d: any) => ({
                         ...d,
                         balance: d.balance.toString(),
                         interest_rate: d.interest_rate?.toString() || "",

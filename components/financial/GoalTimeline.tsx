@@ -3,14 +3,13 @@
 import { useState, useEffect } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { motion, AnimatePresence } from "framer-motion";
-import { Plus, Plane, Home, Car, Baby, Flag, Star, Wallet, Target, AlertTriangle, CheckCircle2, Trash2, Trophy } from "lucide-react";
+import { Plane, Home, Car, Baby, Flag, Star, Target, Trash2, Trophy } from "lucide-react";
 
 interface Goal {
     id: string;
@@ -44,17 +43,19 @@ export function GoalTimeline({
     fiDate = null,
     expenseEvents = [],
     currentAge = 30,
-    retirementAge = 65
+    retirementAge = 65,
+    initialGoals = []
 }: {
     monthlySurplus?: number,
     liquidAssets?: number,
     fiDate?: Date | null,
     expenseEvents?: { age: number, monthly_expenses: number }[],
     currentAge?: number,
-    retirementAge?: number
+    retirementAge?: number,
+    initialGoals?: Goal[]
 }) {
-    const [goals, setGoals] = useState<Goal[]>([]);
-    const [loading, setLoading] = useState(true);
+    const [goals, setGoals] = useState<Goal[]>(initialGoals);
+    const [loading, setLoading] = useState(initialGoals.length === 0);
     const [isAdding, setIsAdding] = useState(false);
 
     // Form State
@@ -67,17 +68,27 @@ export function GoalTimeline({
     const supabase = createClient();
 
     const loadGoals = async () => {
-        const { data: { user } } = await supabase.auth.getUser();
-        if (user) {
-            const { data } = await supabase.from('financial_goals').select('*').eq('user_id', user.id).order('deadline_date', { ascending: true });
-            if (data) setGoals(data);
+        try {
+            const { data: { user } } = await supabase.auth.getUser();
+            if (user) {
+                const { data } = await supabase.from('financial_goals').select('*').eq('user_id', user.id).order('deadline_date', { ascending: true });
+                if (data) setGoals(data as any);
+            }
+        } catch (e) {
+            console.error("Error loading goals:", e);
+        } finally {
+            setLoading(false);
         }
-        setLoading(false);
     };
 
     useEffect(() => {
-        loadGoals();
-    }, []);
+        if (initialGoals && initialGoals.length > 0) {
+            setGoals(initialGoals);
+            setLoading(false);
+        } else {
+            loadGoals();
+        }
+    }, [initialGoals]);
 
     // ... (GAP ANALYSIS - unchanged)
     // Re-verify gap analysis isn't broken by omitting it here in replacement content if not replacing whole file
@@ -322,200 +333,15 @@ export function GoalTimeline({
                 <div className="flex-1 bg-emerald-500/20" /> {/* Long Term */}
             </div>
 
-            <CardHeader className="flex flex-row items-center justify-between z-10 relative">
+            <CardHeader className="pb-2 z-10 relative">
                 <CardTitle className="text-zinc-400 font-medium text-sm flex items-center gap-2">
-                    <Target className="h-4 w-4" /> Financial Goals & Timeline
+                    <Target className="h-4 w-4" /> Financial Timeline
                 </CardTitle>
-                <div className="flex items-center gap-4">
-                    {/* Legend */}
-                    <div className="hidden md:flex gap-4 text-[10px] text-zinc-500 uppercase tracking-widest">
-                        <span className="flex items-center gap-1"><div className="w-2 h-2 rounded-full bg-blue-900" /> Short Term (0-3y)</span>
-                        <span className="flex items-center gap-1"><div className="w-2 h-2 rounded-full bg-purple-900" /> Medium Term (3-6y)</span>
-                        <span className="flex items-center gap-1"><div className="w-2 h-2 rounded-full bg-emerald-900" /> Long Term (6y+)</span>
-                    </div>
-
-                    <Dialog open={isAdding} onOpenChange={setIsAdding}>
-                        <DialogTrigger asChild>
-                            <Button size="sm" variant="outline" className="h-8 border-dashed border-zinc-700 hover:bg-zinc-800 text-zinc-400">
-                                <Plus className="h-3 w-3 mr-1" /> Add Goal
-                            </Button>
-                        </DialogTrigger>
-                        <DialogContent className="fixed left-[50%] top-[50%] z-50 grid w-full max-w-lg translate-x-[-50%] translate-y-[-50%] gap-4 border border-zinc-700 bg-zinc-900/95 p-6 shadow-2xl duration-200 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 data-[state=closed]:slide-out-to-left-1/2 data-[state=closed]:slide-out-to-top-[48%] data-[state=open]:slide-in-from-left-1/2 data-[state=open]:slide-in-from-top-[48%] sm:rounded-lg backdrop-blur-3xl">
-                            <DialogHeader>
-                                <DialogTitle className="text-xl font-semibold tracking-tight text-white">{editingId ? "Edit Goal" : "New Financial Goal"}</DialogTitle>
-                            </DialogHeader>
-
-                            <div className="grid gap-6 py-4">
-                                {/* Title Group */}
-                                <div className="space-y-2">
-                                    <Label htmlFor="title" className="text-xs uppercase font-bold text-zinc-400 tracking-wider">Goal Title</Label>
-                                    <Input
-                                        id="title"
-                                        value={newGoal.title}
-                                        onChange={(e) => setNewGoal({ ...newGoal, title: e.target.value })}
-                                        placeholder="e.g. Dream Beach House"
-                                        className="bg-zinc-950/50 border-zinc-800 focus:border-blue-500 h-11 text-base"
-                                    />
-                                </div>
-
-                                {/* Amount & Icon Grid */}
-                                <div className="grid grid-cols-2 gap-4">
-                                    <div className="space-y-2">
-                                        <Label htmlFor="target" className="text-xs uppercase font-bold text-zinc-400 tracking-wider">Target Amount</Label>
-                                        <div className="relative">
-                                            <span className="absolute left-3 top-3 text-zinc-500">$</span>
-                                            <Input
-                                                id="target"
-                                                type="number"
-                                                value={newGoal.target}
-                                                onChange={(e) => setNewGoal({ ...newGoal, target: e.target.value })}
-                                                placeholder="50000"
-                                                className="bg-zinc-950/50 border-zinc-800 pl-7 h-11 text-base font-mono"
-                                            />
-                                        </div>
-                                    </div>
-                                    <div className="space-y-2">
-                                        <Label htmlFor="icon" className="text-xs uppercase font-bold text-zinc-400 tracking-wider">Icon</Label>
-                                        <Select value={newGoal.icon} onValueChange={(v) => setNewGoal({ ...newGoal, icon: v })}>
-                                            <SelectTrigger id="icon" className="bg-zinc-950/50 border-zinc-800 h-11">
-                                                <SelectValue />
-                                            </SelectTrigger>
-                                            <SelectContent className="bg-zinc-900 border-zinc-800">
-                                                <SelectItem value="plane">✈️ Travel</SelectItem>
-                                                <SelectItem value="house">🏠 House</SelectItem>
-                                                <SelectItem value="car">🚗 Car</SelectItem>
-                                                <SelectItem value="baby">👶 Family</SelectItem>
-                                                <SelectItem value="retire">🏁 Retire</SelectItem>
-                                                <SelectItem value="star">⭐ General</SelectItem>
-                                            </SelectContent>
-                                        </Select>
-                                    </div>
-                                </div>
-
-                                {/* Date */}
-                                <div className="space-y-2">
-                                    <Label htmlFor="date" className="text-xs uppercase font-bold text-zinc-400 tracking-wider">Target Date</Label>
-                                    <Input
-                                        id="date"
-                                        type="date"
-                                        value={newGoal.date}
-                                        onChange={(e) => setNewGoal({ ...newGoal, date: e.target.value })}
-                                        className="bg-zinc-950/50 border-zinc-800 h-11 text-base w-full block"
-                                    />
-                                </div>
-
-                                {/* Asset Logic Container */}
-                                <div className="rounded-xl border border-zinc-800 bg-zinc-950/30 p-4 space-y-4">
-                                    <div className="flex items-center justify-between">
-                                        <div className="space-y-0.5">
-                                            <Label htmlFor="is-asset" className="text-sm font-semibold text-white">Investment Asset</Label>
-                                            <div className="text-[10px] text-zinc-500">Will this goal generate income or grow in value?</div>
-                                        </div>
-                                        <Switch
-                                            id="is-asset"
-                                            checked={newGoal.is_asset}
-                                            onCheckedChange={(c) => setNewGoal({ ...newGoal, is_asset: c })}
-                                        />
-                                    </div>
-
-                                    <AnimatePresence>
-                                        {newGoal.is_asset && (
-                                            <motion.div
-                                                initial={{ height: 0, opacity: 0 }}
-                                                animate={{ height: "auto", opacity: 1 }}
-                                                exit={{ height: 0, opacity: 0 }}
-                                                className="space-y-4 overflow-hidden pt-2 border-t border-zinc-800/50 border-dashed"
-                                            >
-                                                <div className="grid grid-cols-2 gap-4">
-                                                    <div className="space-y-2">
-                                                        <Label className="text-[10px] uppercase font-bold text-emerald-500 tracking-wider">Growth %</Label>
-                                                        <Input
-                                                            type="number"
-                                                            value={newGoal.expected_return}
-                                                            onChange={(e) => setNewGoal({ ...newGoal, expected_return: e.target.value })}
-                                                            placeholder="3.0"
-                                                            className="bg-zinc-900 border-zinc-800 h-9 text-sm"
-                                                        />
-                                                    </div>
-                                                    <div className="space-y-2">
-                                                        <Label className="text-[10px] uppercase font-bold text-emerald-500 tracking-wider">Yield %</Label>
-                                                        <Input
-                                                            type="number"
-                                                            value={newGoal.yield}
-                                                            onChange={(e) => setNewGoal({ ...newGoal, yield: e.target.value })}
-                                                            placeholder="5.0"
-                                                            className="bg-zinc-900 border-zinc-800 h-9 text-sm"
-                                                        />
-                                                    </div>
-                                                </div>
-                                                <div className="space-y-2">
-                                                    <Label className="text-[10px] uppercase font-bold text-red-400 tracking-wider">Monthly Maintenance ($)</Label>
-                                                    <Input
-                                                        type="number"
-                                                        value={newGoal.contribution}
-                                                        onChange={(e) => setNewGoal({ ...newGoal, contribution: e.target.value })}
-                                                        placeholder="200"
-                                                        className="bg-zinc-900 border-zinc-800 h-9 text-sm"
-                                                    />
-                                                </div>
-                                            </motion.div>
-                                        )}
-                                    </AnimatePresence>
-                                </div>
-                            </div>
-
-                            <div className="flex gap-3 pt-2">
-                                {!isDeleting ? (
-                                    <>
-                                        {editingId && (
-                                            <Button
-                                                variant="ghost"
-                                                onClick={() => setIsDeleting(true)}
-                                                className="border-none hover:bg-red-500/10 hover:text-red-500 px-3 shrink-0"
-                                            >
-                                                <Trash2 className="h-4 w-4" />
-                                            </Button>
-                                        )}
-                                        <Button variant="outline" onClick={() => setIsAdding(false)} className="flex-1 border-zinc-700 hover:bg-zinc-800 hover:text-white">
-                                            Cancel
-                                        </Button>
-                                        <Button onClick={handleSaveGoal} className="flex-[2] bg-gradient-to-r from-blue-600 to-emerald-600 hover:from-blue-500 hover:to-emerald-500 text-white font-semibold shadow-lg shadow-blue-900/20 rounded-md">
-                                            {editingId ? "Save Changes" : "Create Goal"}
-                                        </Button>
-                                    </>
-                                ) : (
-                                    <div className="flex w-full items-center gap-2 animate-in fade-in slide-in-from-right-4 duration-200">
-                                        <span className="text-xs text-red-400 font-medium mr-auto">Delete this goal?</span>
-                                        <Button
-                                            variant="ghost"
-                                            onClick={() => setIsDeleting(false)}
-                                            className="h-8 text-zinc-400 hover:text-white"
-                                        >
-                                            Cancel
-                                        </Button>
-                                        <Button
-                                            onClick={handleDeleteGoal}
-                                            className="bg-red-600 hover:bg-red-700 text-white h-8 text-xs font-bold"
-                                        >
-                                            Confirm Delete
-                                        </Button>
-                                    </div>
-                                )}
-                            </div>
-                        </DialogContent>
-                    </Dialog>
-                </div>
             </CardHeader>
 
-            <CardContent className="space-y-8 z-10 relative">
-                {/* Liquid Assets Badge */}
-                <div className="absolute top-0 right-6 bg-zinc-900/80 border border-emerald-500/20 px-3 py-1 rounded-full flex items-center gap-2 z-20">
-                    <Wallet className="h-3 w-3 text-emerald-500" />
-                    <span className="text-[10px] text-zinc-400">LIQUID POOL</span>
-                    <span className="text-xs font-mono text-emerald-400">{currency(liquidAssets)}</span>
-                </div>
+            <CardContent className="space-y-4 z-10 relative">
                 {/* TIMELINE ANIMATION */}
-                <div className="relative h-24 flex items-center mt-4">
+                <div className="relative h-24 flex items-center">
                     {/* The River Line */}
                     <div className="absolute left-0 right-0 h-1 bg-zinc-800 rounded-full" />
                     <motion.div
@@ -544,7 +370,7 @@ export function GoalTimeline({
                                     <div className={`w-10 h-10 rounded-full bg-zinc-900 border-2 ${goal.is_asset ? 'border-amber-400/50' : goal.is_life_event ? 'border-purple-500/50' : 'border-white/10'} flex items-center justify-center shadow-xl group-hover:border-blue-400 group-hover:scale-110 transition-all z-20`}>
                                         <Icon className={`h-4 w-4 ${goal.is_asset ? 'text-amber-400' : goal.is_life_event ? 'text-purple-400' : 'text-white'}`} />
                                     </div>
-                                    <div className="mt-4 text-center opacity-0 group-hover:opacity-100 transition-opacity absolute top-8 w-32 bg-zinc-900/90 p-2 rounded border border-zinc-800 backdrop-blur-md z-30 pointer-events-none">
+                                    <div className="mt-4 text-center opacity-0 group-hover:opacity-100 transition-opacity absolute bottom-full mb-2 left-1/2 -translate-x-1/2 w-36 bg-zinc-900/95 p-2 rounded-lg border border-zinc-700 backdrop-blur-xl z-50 pointer-events-none shadow-xl">
                                         <div className="font-bold text-xs text-white">{goal.title}</div>
                                         <div className="text-[10px] text-zinc-400">{currency(goal.target_amount)}</div>
                                         <div className="text-[10px] text-zinc-500">{new Date(goal.deadline_date).getFullYear()}</div>
@@ -561,48 +387,181 @@ export function GoalTimeline({
                     </AnimatePresence>
                 </div>
 
-                {/* GAP ANALYSIS DASHBOARD */}
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-4 border-t border-white/5">
-                    <div className="bg-zinc-950/50 rounded-lg p-4 flex flex-col justify-center">
-                        <div className="text-zinc-400 text-xs uppercase tracking-wider mb-1">Total Monthly Contribution Needed</div>
-                        <div className="text-2xl font-bold text-white flex items-baseline gap-2">
-                            {currency(analysis.totalRequired)}
-                            <span className="text-sm font-normal text-zinc-500">/mo</span>
-                        </div>
-                        <div className="h-1 bg-zinc-800 rounded-full mt-3 overflow-hidden">
-                            <motion.div
-                                initial={{ width: 0 }}
-                                animate={{ width: Math.min(100, (monthlySurplus / analysis.totalRequired) * 100) + "%" }}
-                                className={`h-full ${isBehind ? 'bg-red-500' : 'bg-green-500'}`}
+                {/* Legend */}
+                <div className="flex justify-center gap-6 text-[10px] text-zinc-500 uppercase tracking-widest pt-2 border-t border-white/5">
+                    <span className="flex items-center gap-1.5"><div className="w-2 h-2 rounded-full bg-blue-500" /> Short Term (0-3y)</span>
+                    <span className="flex items-center gap-1.5"><div className="w-2 h-2 rounded-full bg-purple-500" /> Medium Term (3-6y)</span>
+                    <span className="flex items-center gap-1.5"><div className="w-2 h-2 rounded-full bg-emerald-500" /> Long Term (6y+)</span>
+                </div>
+            </CardContent>
+
+            {/* Edit Goal Dialog - Triggered by clicking timeline nodes */}
+            <Dialog open={isAdding} onOpenChange={setIsAdding}>
+                <DialogContent className="fixed left-[50%] top-[50%] z-50 grid w-full max-w-lg translate-x-[-50%] translate-y-[-50%] gap-4 border border-zinc-700 bg-zinc-900/95 p-6 shadow-2xl duration-200 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 data-[state=closed]:slide-out-to-left-1/2 data-[state=closed]:slide-out-to-top-[48%] data-[state=open]:slide-in-from-left-1/2 data-[state=open]:slide-in-from-top-[48%] sm:rounded-lg backdrop-blur-3xl">
+                    <DialogHeader>
+                        <DialogTitle className="text-xl font-semibold tracking-tight text-white">{editingId ? "Edit Goal" : "New Financial Goal"}</DialogTitle>
+                    </DialogHeader>
+
+                    <div className="grid gap-6 py-4">
+                        {/* Title Group */}
+                        <div className="space-y-2">
+                            <Label htmlFor="title" className="text-xs uppercase font-bold text-zinc-400 tracking-wider">Goal Title</Label>
+                            <Input
+                                id="title"
+                                value={newGoal.title}
+                                onChange={(e) => setNewGoal({ ...newGoal, title: e.target.value })}
+                                placeholder="e.g. Dream Beach House"
+                                className="bg-zinc-950/50 border-zinc-800 focus:border-blue-500 h-11 text-base"
                             />
                         </div>
-                        <div className="flex justify-between mt-1 text-[10px] text-zinc-500">
-                            <span>{goals.length} Goals Active</span>
-                            <span>{Math.round((monthlySurplus / (analysis.totalRequired || 1)) * 100)}% Funded (Cash flow)</span>
+
+                        {/* Amount & Icon Grid */}
+                        <div className="grid grid-cols-2 gap-4">
+                            <div className="space-y-2">
+                                <Label htmlFor="target" className="text-xs uppercase font-bold text-zinc-400 tracking-wider">Target Amount</Label>
+                                <div className="relative">
+                                    <span className="absolute left-3 top-3 text-zinc-500">$</span>
+                                    <Input
+                                        id="target"
+                                        type="number"
+                                        value={newGoal.target}
+                                        onChange={(e) => setNewGoal({ ...newGoal, target: e.target.value })}
+                                        placeholder="50000"
+                                        className="bg-zinc-950/50 border-zinc-800 pl-7 h-11 text-base font-mono"
+                                    />
+                                </div>
+                            </div>
+                            <div className="space-y-2">
+                                <Label htmlFor="icon" className="text-xs uppercase font-bold text-zinc-400 tracking-wider">Icon</Label>
+                                <Select value={newGoal.icon} onValueChange={(v) => setNewGoal({ ...newGoal, icon: v })}>
+                                    <SelectTrigger id="icon" className="bg-zinc-950/50 border-zinc-800 h-11">
+                                        <SelectValue />
+                                    </SelectTrigger>
+                                    <SelectContent className="bg-zinc-900 border-zinc-800">
+                                        <SelectItem value="plane">✈️ Travel</SelectItem>
+                                        <SelectItem value="house">🏠 House</SelectItem>
+                                        <SelectItem value="car">🚗 Car</SelectItem>
+                                        <SelectItem value="baby">👶 Family</SelectItem>
+                                        <SelectItem value="retire">🏁 Retire</SelectItem>
+                                        <SelectItem value="star">⭐ General</SelectItem>
+                                    </SelectContent>
+                                </Select>
+                            </div>
                         </div>
-                        <div className="text-[10px] text-zinc-600 mt-1 text-right">
-                            Linked {currency(analysis.liquidUsed)} from Cash
+
+                        {/* Date */}
+                        <div className="space-y-2">
+                            <Label htmlFor="date" className="text-xs uppercase font-bold text-zinc-400 tracking-wider">Target Date</Label>
+                            <Input
+                                id="date"
+                                type="date"
+                                value={newGoal.date}
+                                onChange={(e) => setNewGoal({ ...newGoal, date: e.target.value })}
+                                className="bg-zinc-950/50 border-zinc-800 h-11 text-base w-full block"
+                            />
+                        </div>
+
+                        {/* Asset Logic Container */}
+                        <div className="rounded-xl border border-zinc-800 bg-zinc-950/30 p-4 space-y-4">
+                            <div className="flex items-center justify-between">
+                                <div className="space-y-0.5">
+                                    <Label htmlFor="is-asset" className="text-sm font-semibold text-white">Investment Asset</Label>
+                                    <div className="text-[10px] text-zinc-500">Will this goal generate income or grow in value?</div>
+                                </div>
+                                <Switch
+                                    id="is-asset"
+                                    checked={newGoal.is_asset}
+                                    onCheckedChange={(c) => setNewGoal({ ...newGoal, is_asset: c })}
+                                />
+                            </div>
+
+                            <AnimatePresence>
+                                {newGoal.is_asset && (
+                                    <motion.div
+                                        initial={{ height: 0, opacity: 0 }}
+                                        animate={{ height: "auto", opacity: 1 }}
+                                        exit={{ height: 0, opacity: 0 }}
+                                        className="space-y-4 overflow-hidden pt-2 border-t border-zinc-800/50 border-dashed"
+                                    >
+                                        <div className="grid grid-cols-2 gap-4">
+                                            <div className="space-y-2">
+                                                <Label className="text-[10px] uppercase font-bold text-emerald-500 tracking-wider">Growth %</Label>
+                                                <Input
+                                                    type="number"
+                                                    value={newGoal.expected_return}
+                                                    onChange={(e) => setNewGoal({ ...newGoal, expected_return: e.target.value })}
+                                                    placeholder="3.0"
+                                                    className="bg-zinc-900 border-zinc-800 h-9 text-sm"
+                                                />
+                                            </div>
+                                            <div className="space-y-2">
+                                                <Label className="text-[10px] uppercase font-bold text-emerald-500 tracking-wider">Yield %</Label>
+                                                <Input
+                                                    type="number"
+                                                    value={newGoal.yield}
+                                                    onChange={(e) => setNewGoal({ ...newGoal, yield: e.target.value })}
+                                                    placeholder="5.0"
+                                                    className="bg-zinc-900 border-zinc-800 h-9 text-sm"
+                                                />
+                                            </div>
+                                        </div>
+                                        <div className="space-y-2">
+                                            <Label className="text-[10px] uppercase font-bold text-red-400 tracking-wider">Monthly Maintenance ($)</Label>
+                                            <Input
+                                                type="number"
+                                                value={newGoal.contribution}
+                                                onChange={(e) => setNewGoal({ ...newGoal, contribution: e.target.value })}
+                                                placeholder="200"
+                                                className="bg-zinc-900 border-zinc-800 h-9 text-sm"
+                                            />
+                                        </div>
+                                    </motion.div>
+                                )}
+                            </AnimatePresence>
                         </div>
                     </div>
 
-                    <div className="bg-zinc-950/50 rounded-lg p-4 flex items-center gap-4">
-                        <div className={`w-12 h-12 rounded-full flex items-center justify-center shrink-0 ${isBehind ? 'bg-amber-500/10 text-amber-500' : 'bg-green-500/10 text-green-500'}`}>
-                            {isBehind ? <AlertTriangle className="h-6 w-6" /> : <CheckCircle2 className="h-6 w-6" />}
-                        </div>
-                        <div>
-                            <div className={`font-bold ${isBehind ? 'text-amber-500' : 'text-green-500'}`}>
-                                {isBehind ? "Behind Schedule" : "On Track"}
+                    <div className="flex gap-3 pt-2">
+                        {!isDeleting ? (
+                            <>
+                                {editingId && (
+                                    <button
+                                        onClick={() => setIsDeleting(true)}
+                                        className="btn-danger px-3 shrink-0 rounded-md"
+                                    >
+                                        <Trash2 className="h-4 w-4" />
+                                    </button>
+                                )}
+                                <button onClick={() => setIsAdding(false)} className="btn-secondary flex-1">
+                                    Cancel
+                                </button>
+                                <button onClick={handleSaveGoal} className="btn-primary flex-[2]">
+                                    {editingId ? "Save Changes" : "Create Goal"}
+                                </button>
+                            </>
+                        ) : (
+                            <div className="flex w-full items-center gap-2 animate-in fade-in slide-in-from-right-4 duration-200">
+                                <span className="text-xs text-red-400 font-medium mr-auto">Delete this goal?</span>
+                                <button
+                                    onClick={() => setIsDeleting(false)}
+                                    className="btn-secondary h-8 text-sm"
+                                >
+                                    Cancel
+                                </button>
+                                <button
+                                    onClick={handleDeleteGoal}
+                                    className="btn-danger h-8 text-xs font-bold"
+                                >
+                                    Confirm Delete
+                                </button>
                             </div>
-                            <div className="text-xs text-zinc-400 mt-1">
-                                {isBehind
-                                    ? `You need an extra ${currency(gap)}/mo to hit all targets.`
-                                    : `You have a ${currency(monthlySurplus - analysis.totalRequired)}/mo surplus!`
-                                }
-                            </div>
-                        </div>
+                        )}
                     </div>
-                </div>
-            </CardContent>
+                </DialogContent>
+            </Dialog>
         </Card>
     );
 }
+
+// Export Goal interface for use in LifestyleSculptor
+export type { Goal };
